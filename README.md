@@ -1,36 +1,65 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Next LMS (Secondary School)
 
-## Getting Started
+Production-grade LMS skeleton built with **Next.js App Router**, **TypeScript**, **PostgreSQL**, and **Prisma**.
 
-First, run the development server:
+## Tech
+- **Frontend**: Next.js App Router + TailwindCSS
+- **Backend**: Route Handlers + Server Actions
+- **Auth**: JWT + **HTTP-only cookies** (no NextAuth)
+- **RBAC**: middleware path guards + server-side checks
+- **ORM**: Prisma (Prisma 7 + Postgres adapter)
+
+## Setup (local)
+
+1) Install deps
+
+```bash
+npm install
+```
+
+2) Start local Postgres (Prisma)
+
+```bash
+npx prisma dev
+```
+
+3) Create DBs and sync schema
+
+```bash
+npm run db:create
+npx prisma db push
+```
+
+4) Seed sample data
+
+```bash
+npm run db:seed
+```
+
+5) Run the app
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Demo accounts
+- **Admin**: `admin@school.test` / `AdminPass123!`
+- **Staff**: `teacher@school.test` / `StaffPass123!`
+- **Cashier**: `cashier@school.test` / `CashierPass123!`
+- **Student**: `student@school.test` / `StudentPass123!`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Key features implemented
+- **RBAC dashboards**: `/student`, `/staff`, `/cashier`, `/admin`
+- **Fee gating**: student **results/exams** locked until payment is **APPROVED**
+- **Online exams/tests**: timed, randomized questions, auto-submit on timeout, basic tab-switch detection
+- **Payments**: student proof upload → cashier approve/reject → transaction logs
+- **Academic grading rules**: CA max 30, Exam max 70, Total max 100, auto-grade (A/B/C/D/F)
 
-## Learn More
+## Project layout
+- `src/server/*`: backend domain (auth, db, academics, payments, uploads, http utils)
+- `src/app/*`: App Router pages + route handlers
+- `prisma/schema.prisma`: database models
+- `prisma/seed.ts`: sample seed data
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

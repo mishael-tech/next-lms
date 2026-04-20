@@ -1,0 +1,428 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  STUDENT
+  STAFF
+  CASHIER
+  ADMIN
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AssessmentType {
+  ASSIGNMENT
+  TEST
+  EXAM
+}
+
+enum TermName {
+  FIRST
+  SECOND
+  THIRD
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  role         Role
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  studentProfile StudentProfile?
+  staffProfile   StaffProfile?
+
+  reviewedPayments Payment[] @relation("PaymentReviewedBy")
+  auditLogs        AuditLog[]
+  notifications    Notification[]
+  transactions     Transaction[] @relation("TransactionActor")
+}
+
+model StudentProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  admissionNo String @unique
+  firstName   String
+  lastName    String
+
+  classroomId String?
+  classroom   Classroom? @relation(fields: [classroomId], references: [id])
+
+  enrollments Enrollment[]
+  payments    Payment[]
+  results     Result[]
+  attempts    Attempt[]
+  submissions Submission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classroomId])
+}
+
+model StaffProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  staffNo   String @unique
+  firstName String
+  lastName  String
+
+  teachingAssignments TeachingAssignment[]
+  createdAssessments  Assessment[] @relation("AssessmentCreatedBy")
+  createdMaterials    StudyMaterial[] @relation("MaterialCreatedBy")
+  gradedSubmissions   Submission[] @relation("SubmissionGradedBy")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Classroom {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  level     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  students      StudentProfile[]
+  enrollments   Enrollment[]
+  assessments   Assessment[]
+  results       Result[]
+  teacherLinks  TeachingAssignment[]
+  materials     StudyMaterial[]
+}
+
+model Subject {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assessments  Assessment[]
+  results      Result[]
+  teacherLinks TeachingAssignment[]
+  materials    StudyMaterial[]
+}
+
+model TeachingAssignment {
+  id          String   @id @default(cuid())
+  staffId     String
+  classroomId String
+  subjectId   String
+  createdAt   DateTime @default(now())
+
+  staff     StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  classroom Classroom    @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  subject   Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, classroomId, subjectId])
+  @@index([classroomId, subjectId])
+}
+
+model AcademicSession {
+  id        String   @id @default(cuid())
+  name      String   @unique // e.g. "2025/2026"
+  isActive  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  terms Term[]
+}
+
+model Term {
+  id               String   @id @default(cuid())
+  academicSessionId String
+  name             TermName
+  startsAt         DateTime
+  endsAt           DateTime
+  feeAmount        Int
+  isActive         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  academicSession AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Cascade)
+  enrollments     Enrollment[]
+  assessments     Assessment[]
+  results         Result[]
+  payments        Payment[]
+  transactions    Transaction[]
+  materials       StudyMaterial[]
+  submissions     Submission[]
+
+  @@unique([academicSessionId, name])
+  @@index([isActive])
+}
+
+model Enrollment {
+  id          String   @id @default(cuid())
+  studentId   String
+  classroomId String
+  termId      String
+  createdAt   DateTime @default(now())
+
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classroom Classroom      @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  term      Term           @relation(fields: [termId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, classroomId, termId])
+  @@index([classroomId, termId])
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  studentId     String
+  termId        String
+  amount        Int
+  status        PaymentStatus @default(PENDING)
+  proofUrl      String?
+  reference     String        @unique
+  notes         String?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  term       Term           @relation(fields: [termId], references: [id], onDelete: Cascade)
+  reviewedBy User?          @relation("PaymentReviewedBy", fields: [reviewedById], references: [id])
+  logs       Transaction[]
+
+  @@index([studentId, termId, status])
+  @@index([status])
+}
+
+model Transaction {
+  id        String   @id @default(cuid())
+  termId    String
+  paymentId String?
+  actorId   String?
+  action    String
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  term    Term      @relation(fields: [termId], references: [id], onDelete: Cascade)
+  payment Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  actor   User?     @relation("TransactionActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([termId, createdAt])
+  @@index([paymentId])
+}
+
+model Assessment {
+  id          String         @id @default(cuid())
+  type        AssessmentType
+  title       String
+  description String?
+  classroomId String
+  subjectId   String
+  termId      String
+  createdById String
+
+  // Scheduling / online
+  startsAt         DateTime?
+  endsAt           DateTime?
+  durationMinutes  Int?      // used for TEST/EXAM engine
+  shuffleQuestions Boolean   @default(true)
+  isPublished      Boolean   @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  classroom Classroom    @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  subject   Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  term      Term         @relation(fields: [termId], references: [id], onDelete: Cascade)
+  createdBy StaffProfile @relation("AssessmentCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+
+  questions Question[]
+  attempts  Attempt[]
+  submissions Submission[]
+
+  @@index([classroomId, subjectId, termId, type])
+  @@index([termId, isPublished])
+}
+
+model StudyMaterial {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  fileUrl     String
+
+  classroomId String
+  subjectId   String
+  termId      String
+  createdById String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  classroom Classroom    @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  subject   Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  term      Term         @relation(fields: [termId], references: [id], onDelete: Cascade)
+  createdBy StaffProfile @relation("MaterialCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([classroomId, subjectId, termId])
+  @@index([termId, createdAt])
+}
+
+model Submission {
+  id           String   @id @default(cuid())
+  assessmentId String
+  studentId    String
+  termId       String
+
+  contentText String?
+  fileUrl     String?
+
+  submittedAt DateTime @default(now())
+  gradedAt    DateTime?
+  gradedById  String?
+  score       Int?
+  feedback    String?
+
+  assessment Assessment     @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  term       Term           @relation(fields: [termId], references: [id], onDelete: Cascade)
+  gradedBy   StaffProfile?  @relation("SubmissionGradedBy", fields: [gradedById], references: [id], onDelete: SetNull)
+
+  @@unique([assessmentId, studentId])
+  @@index([termId, submittedAt])
+  @@index([gradedById, gradedAt])
+}
+
+model Question {
+  id           String @id @default(cuid())
+  assessmentId String
+  prompt       String
+  explanation  String?
+  points       Int    @default(1)
+  position     Int
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  options    Option[]
+
+  @@unique([assessmentId, position])
+  @@index([assessmentId])
+}
+
+model Option {
+  id         String  @id @default(cuid())
+  questionId String
+  text       String
+  isCorrect  Boolean @default(false)
+  position   Int
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, position])
+}
+
+model Attempt {
+  id           String   @id @default(cuid())
+  assessmentId String
+  studentId    String
+
+  startedAt    DateTime @default(now())
+  submittedAt  DateTime?
+  timeLimitSec Int
+  tabSwitches  Int      @default(0)
+
+  score Int @default(0)
+
+  assessment Assessment     @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers    Answer[]
+
+  @@unique([assessmentId, studentId])
+  @@index([studentId, submittedAt])
+}
+
+model Answer {
+  id        String @id @default(cuid())
+  attemptId String
+  questionId String
+  optionId  String?
+  freeText  String?
+  isCorrect Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+}
+
+model Result {
+  id          String   @id @default(cuid())
+  studentId   String
+  classroomId String
+  subjectId   String
+  termId      String
+
+  assignmentScore Int @default(0)
+  testScore       Int @default(0)
+  examScore       Int @default(0)
+  totalScore      Int @default(0)
+  grade           String @default("F")
+
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classroom Classroom      @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  subject   Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  term      Term           @relation(fields: [termId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId, termId])
+  @@index([classroomId, subjectId, termId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  target    String?
+  meta      Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId])
+}
